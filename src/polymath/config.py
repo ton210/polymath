@@ -21,7 +21,8 @@ class Config:
     gamma_base: str = "https://gamma-api.polymarket.com"
     clob_base: str = "https://clob.polymarket.com"
     # News-signal directional pilot
-    bet_window_hours: int = 48
+    bet_window_hours: int = 96  # 4-day horizon: bets still settle within the run
+                                # week, but the wider net avoids empty-candidate days
     bet_min_liquidity: float = 500.0
     max_candidates: int = 40
     max_per_event: int = 2
@@ -29,8 +30,8 @@ class Config:
     bet_stake: float = 100.0
     min_edge: float = 0.05   # diverse sampling deliberately includes small edges
     max_edge: float = 0.25   # above this, a disagreement is almost surely a misread
-    min_price: float = 0.10  # skip lottery-ticket longshots where the model is
-    max_price: float = 0.90  # least calibrated and variance dominates
+    min_price: float = 0.35  # skip longshots: in the 6-17 pilot every bet priced
+    max_price: float = 0.90  # <0.50 lost; the model overvalues cheap "Yes" outcomes
     claude_cli_path: str = "claude"
     research_model: str | None = None
     research_timeout: int = 180
