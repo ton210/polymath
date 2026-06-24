@@ -18,15 +18,15 @@ def build_bet(market: Market, estimate: Estimate, *, min_edge: float, stake: flo
     almost always means the model misread the resolution rule, not a real opportunity
     (e.g. estimating 0.97 on a market priced 0.04).
 
-    Markets whose YES price is outside ``[min_price, max_price]`` are skipped: at
+    Bets whose CHOSEN-side price is outside ``[min_price, max_price]`` are skipped: at
     extreme prices a small edge is a several-multiple relative call where the model
-    is poorly calibrated and a flat stake is a high-variance lottery ticket.
+    is poorly calibrated and a flat stake is a high-variance lottery ticket. The band
+    gates the side we actually buy — a NO bet at 0.12 is just as much a longshot as a
+    YES bet at 0.12, so gating only the YES price would let cheap NO longshots through.
     """
     if market.yes_price is None:
         return None
     yes_price = market.yes_price
-    if yes_price < min_price or yes_price > max_price:
-        return None
     edge_yes = estimate.prob - yes_price
     magnitude = abs(edge_yes)
     if magnitude < min_edge or magnitude > max_edge:
@@ -38,6 +38,8 @@ def build_bet(market: Market, estimate: Estimate, *, min_edge: float, stake: flo
         side = "No"
         entry_price = round(1.0 - yes_price, 6)
         our_prob = round(1.0 - estimate.prob, 6)
+    if entry_price < min_price or entry_price > max_price:
+        return None
     return {
         "timestamp": timestamp.isoformat(),
         "module": "news_directional",

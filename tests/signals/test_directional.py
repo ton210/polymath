@@ -74,6 +74,14 @@ def test_skips_extreme_price_longshots():
                      max_price=0.90, stake=100.0, profile="default", timestamp=TS) is None
 
 
+def test_skips_cheap_no_side_longshot():
+    # YES at 0.88 is inside [0.35,0.90], but the bet is NO at 0.12 -> a cheap
+    # longshot on the side we actually buy. The band must gate the chosen side.
+    row = build_bet(_m(yes_price=0.88), _est(0.81), min_edge=0.05, min_price=0.35,
+                    max_price=0.90, stake=100.0, profile="default", timestamp=TS)
+    assert row is None
+
+
 def test_keeps_mid_price_bet_within_band():
     row = build_bet(_m(yes_price=0.50), _est(0.60), min_edge=0.05, min_price=0.10,
                     max_price=0.90, stake=100.0, profile="default", timestamp=TS)
