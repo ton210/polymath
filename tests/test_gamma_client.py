@@ -32,6 +32,22 @@ async def test_fetch_active_markets_paginates_and_parses():
 
 
 @respx.mock
+async def test_end_date_range_is_forwarded_and_sorted():
+    # A resolution window must be passed server-side and sorted soonest-first, else
+    # Gamma's default order buries near-term markets and the pool goes empty.
+    route = respx.get("https://gamma-api.polymarket.com/markets")
+    route.side_effect = [httpx.Response(200, json=[])]
+    async with GammaClient("https://gamma-api.polymarket.com") as client:
+        await client.fetch_active_markets(
+            min_liquidity=0, min_volume=0,
+            end_date_min="2026-07-05T00:00:00Z", end_date_max="2026-07-09T00:00:00Z")
+    p = route.calls[0].request.url.params
+    assert p["end_date_min"] == "2026-07-05T00:00:00Z"
+    assert p["end_date_max"] == "2026-07-09T00:00:00Z"
+    assert p["order"] == "endDate" and p["ascending"] == "true"
+
+
+@respx.mock
 async def test_pagination_advances_by_actual_batch_size_not_limit():
     # Gamma caps the page below the requested limit; offset must advance by the
     # number actually returned, or markets between pages get silently skipped.

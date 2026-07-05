@@ -29,7 +29,7 @@ class FakeGamma:
     async def __aenter__(self): return self
     async def __aexit__(self, *e): return None
 
-    async def fetch_active_markets(self, *, min_liquidity, min_volume):
+    async def fetch_active_markets(self, *, min_liquidity, min_volume, **kwargs):
         return self._markets
 
     async def fetch_market_raw(self, gamma_id):

@@ -10,7 +10,7 @@ class FakeGamma:
         self._markets = markets
         self._events = events or {}   # event_id -> (title, [Market])
 
-    async def fetch_active_markets(self, *, min_liquidity, min_volume):
+    async def fetch_active_markets(self, *, min_liquidity, min_volume, **kwargs):
         return self._markets
 
     async def fetch_events(self, event_ids):

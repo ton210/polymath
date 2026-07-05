@@ -18,7 +18,7 @@ class FakeGamma:
     async def __aexit__(self, *exc):
         return None
 
-    async def fetch_active_markets(self, *, min_liquidity, min_volume):
+    async def fetch_active_markets(self, *, min_liquidity, min_volume, **kwargs):
         return self._markets
 
 

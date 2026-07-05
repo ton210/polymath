@@ -68,7 +68,8 @@ class GammaClient:
         await self._client.aclose()
 
     async def fetch_active_markets(
-        self, *, min_liquidity: float, min_volume: float
+        self, *, min_liquidity: float, min_volume: float,
+        end_date_min: str | None = None, end_date_max: str | None = None,
     ) -> list[Market]:
         markets: list[Market] = []
         offset = 0
@@ -81,6 +82,18 @@ class GammaClient:
                 params["liquidity_num_min"] = min_liquidity
             if min_volume > 0:
                 params["volume_num_min"] = min_volume
+            # Bound the fetch to a resolution window and sort soonest-first. Without
+            # this, Gamma's default order front-loads thousands of stale/far-dated
+            # markets, so the near-term ones fall outside the paged slice and the
+            # candidate pool silently goes empty (observed 2026-07-01: 0 candidates
+            # for days while liquid markets were resolving daily).
+            if end_date_min is not None:
+                params["end_date_min"] = end_date_min
+            if end_date_max is not None:
+                params["end_date_max"] = end_date_max
+            if end_date_min is not None or end_date_max is not None:
+                params["order"] = "endDate"
+                params["ascending"] = "true"
             resp = await self._client.get("/markets", params=params)
             # Gamma returns 422 for offsets past the end of the result set rather
             # than an empty page; treat that as end-of-data once we've started.
