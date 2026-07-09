@@ -13,7 +13,8 @@ from rich.table import Table
 from polymath.clients.gamma import GammaClient
 from polymath.config import Config, default_config, load_config
 from polymath.ledger import Ledger
-from polymath.signals.analyze import build_report
+from polymath.signals.analyze import build_report, build_report_by_strategy
+from polymath.signals.explore import strategies_matching
 from polymath.signals.confident import is_confident, suggest_stake
 from polymath.signals.directional import build_bet
 from polymath.signals.categories import classify_category
@@ -153,6 +154,78 @@ def analyze(profile: str = typer.Option("default"), ledger: str = typer.Option(N
     console.print(cal)
     console.print("[dim]Note: a 7-day, 35-70 bet sample cannot prove edge; "
                   "treat as hypothesis generation.[/dim]")
+
+    by_strat = build_report_by_strategy(rows, min_settled=cfg.explore_min_settled_to_rank)
+    if by_strat:
+        st = Table(title="Per-strategy (explore)")
+        for col in ("strategy", "settled", "distinct", "win %", "P&L", "ROI %",
+                    "$/bet", "rankable"):
+            st.add_column(col)
+        for name, rep in sorted(by_strat.items()):
+            st.add_row(name, str(rep["settled"]), str(rep["distinct_settled"]),
+                       f"{rep['win_rate'] * 100:.0f}", f"{rep['total_pnl']:.0f}",
+                       f"{rep['roi'] * 100:.1f}", f"{rep['profit_per_bet']:.1f}",
+                       "yes" if rep["rankable"] else "no")
+        console.print(st)
+
+
+@app.command()
+def explore(window_hours: int = typer.Option(720), max_candidates: int = typer.Option(None),
+            ledger: str = typer.Option("explore_bets.jsonl"),
+            profile: str = typer.Option("default"), config: str = typer.Option(None)):
+    """Paper-only multi-strategy scan over SPORTS markets. Research each market
+    once, score it against every strategy, and log one paper row per match to
+    ``ledger`` (and nowhere else)."""
+    cfg = _cfg(config, profile)
+    led = Ledger(ledger)
+    researcher = _make_researcher(cfg)
+    already = {r.get("condition_id") for r in led.read_all()
+               if r.get("module") == "news_directional"}
+
+    now = _now()
+    horizon = now + timedelta(hours=window_hours)
+    iso = "%Y-%m-%dT%H:%M:%SZ"
+    maxc = max_candidates if max_candidates is not None else cfg.explore_max_candidates
+
+    async def _markets():
+        async with GammaClient(cfg.gamma_base) as g:
+            return await g.fetch_active_markets(
+                min_liquidity=cfg.bet_min_liquidity, min_volume=0,
+                end_date_min=now.strftime(iso), end_date_max=horizon.strftime(iso))
+
+    markets = asyncio.run(_markets())
+    candidates = select_diverse(
+        markets, now, window_hours=window_hours, min_liquidity=cfg.bet_min_liquidity,
+        max_candidates=maxc, categories=["sports"], classify=classify_category,
+        max_per_event=cfg.max_per_event, order_by="end_date")
+    candidates = [m for m in candidates if m.condition_id not in already]
+
+    logged = 0
+    names: set[str] = set()
+    for m in candidates:
+        try:
+            est = researcher.research(m)
+        except Exception as exc:
+            console.print(f"[yellow]skip {m.condition_id}: {exc}[/yellow]")
+            continue
+        # Admit the widest band [0.10, 0.90]; each strategy enforces its own band.
+        row = build_bet(m, est, min_edge=cfg.min_edge, max_edge=cfg.max_edge,
+                        min_price=0.10, max_price=0.90, stake=cfg.bet_stake,
+                        profile=profile, timestamp=_now())
+        if not row:
+            continue
+        matches = strategies_matching(row)
+        if not matches:
+            continue
+        hours = (round((m.end_date - now).total_seconds() / 3600, 1)
+                 if m.end_date else None)
+        for name in matches:
+            led.append({**row, "strategy": name, "hours_to_close": hours,
+                        "track": "explore"})
+            logged += 1
+            names.add(name)
+    console.print(f"[green]explore: logged {logged} rows across {len(names)} "
+                  f"strategies (from {len(candidates)} candidates) to {led.path}[/green]")
 
 
 def _split_confident(rows, real_categories, shadow_categories, classify):

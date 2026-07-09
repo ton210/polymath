@@ -10,6 +10,7 @@ SHADOW_LEDGER="/Users/tomernahumi/.polymath/shadow_bets.jsonl"
 LOG="/Users/tomernahumi/.polymath/pilot.log"
 STATE="/Users/tomernahumi/.polymath/notified.json"
 BANKROLL=726
+EXPLORE_LEDGER="/Users/tomernahumi/.polymath/explore_bets.jsonl"
 {
   echo "===== $(date -u +%Y-%m-%dT%H:%M:%SZ) ====="
   echo "--- settle ---"
@@ -26,5 +27,9 @@ BANKROLL=726
   # research); de-dups via STATE; records alerted bets to REAL_LEDGER for P&L.
   "$BIN" notify --topic betit --ledger "$LEDGER" --state "$STATE" \
      --bankroll "$BANKROLL" --real-ledger "$REAL_LEDGER" --shadow-ledger "$SHADOW_LEDGER"
+  echo "--- explore (paper, sports) ---"
+  "$BIN" explore --window-hours 720 --max-candidates 400 --ledger "$EXPLORE_LEDGER"
+  echo "--- settle explore ---"
+  "$BIN" settle --ledger "$EXPLORE_LEDGER"
   echo ""
 } >> "$LOG" 2>&1

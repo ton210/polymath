@@ -92,3 +92,21 @@ def test_excludes_out_of_window_and_nontarget():
     assert "far" not in ids
     assert "s0" in ids
     assert len(got) == 2
+
+
+def test_order_by_end_date_returns_soonest_first():
+    markets = [_m_diverse("late", "Team A wins", 100, days=10),
+               _m_diverse("soon", "Team B wins", 1, days=1),
+               _m_diverse("mid", "Team C wins", 50, days=5)]
+    got = select_diverse(markets, NOW_DIVERSE, window_hours=720, min_liquidity=1,
+                         max_candidates=10, categories=["sports"], classify=_classify,
+                         order_by="end_date")
+    assert [m.condition_id for m in got] == ["soon", "mid", "late"]
+
+
+def test_order_by_liquidity_is_default():
+    markets = [_m_diverse("a", "Team A wins", 10, days=5),
+               _m_diverse("b", "Team B wins", 99, days=5)]
+    got = select_diverse(markets, NOW_DIVERSE, window_hours=720, min_liquidity=1,
+                         max_candidates=10, categories=["sports"], classify=_classify)
+    assert [m.condition_id for m in got] == ["b", "a"]  # most-liquid first

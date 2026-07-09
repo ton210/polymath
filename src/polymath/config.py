@@ -28,6 +28,8 @@ class Config:
     real_categories: list[str] = field(default_factory=lambda: ["sports"])
     target_categories: list[str] = field(
         default_factory=lambda: ["sports", "politics", "economics", "geopolitics"])
+    explore_max_candidates: int = 400
+    explore_min_settled_to_rank: int = 30
     bets_per_day: int = 8
     bet_stake: float = 100.0
     min_edge: float = 0.05   # diverse sampling deliberately includes small edges
