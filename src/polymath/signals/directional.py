@@ -53,6 +53,7 @@ def build_bet(market: Market, estimate: Estimate, *, min_edge: float, stake: flo
         "our_prob": our_prob,
         "market_prob": entry_price,
         "slug": market.slug,
+        "event_slug": market.event_slug,        # for the Polymarket bet URL
         "liquidity": market.liquidity,          # for the confident-alert filter
         "edge": magnitude,
         "confidence": estimate.confidence,

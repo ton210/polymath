@@ -32,6 +32,7 @@ def _parse_market(raw: dict) -> Market | None:
     tokens = [Token(str(tid), str(o)) for tid, o in zip(token_ids, outcomes)]
     events = raw.get("events") or []
     event_id = str(events[0]["id"]) if events and events[0].get("id") is not None else None
+    event_slug = events[0].get("slug") if events else None
     prices_raw = raw.get("outcomePrices")
     yes_price = None
     if prices_raw:
@@ -52,6 +53,7 @@ def _parse_market(raw: dict) -> Market | None:
         liquidity=float(raw.get("liquidityNum") or 0.0),
         volume=float(raw.get("volumeNum") or 0.0),
         event_id=event_id,
+        event_slug=event_slug,
         gamma_id=gamma_id,
         yes_price=yes_price,
     )

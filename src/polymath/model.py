@@ -49,6 +49,7 @@ class Market:
     liquidity: float
     volume: float
     event_id: str | None = None
+    event_slug: str | None = None      # Polymarket event URL slug (for bet links)
     gamma_id: str | None = None
     yes_price: float | None = None
 
