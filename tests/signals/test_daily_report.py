@@ -42,6 +42,24 @@ def test_yesterday_lists_recent_settled_only():
     assert "Old" not in body.split("YESTERDAY")[1].split("OPEN")[0]
 
 
+def test_wl_counts_by_status_not_pnl_sign():
+    # status="won" with realized_pnl=0.0 must count as a win, not a loss
+    rows = [_bet(status="won", pnl=0.0), _bet(status="lost", pnl=-50.0)]
+    _, body, _ = daily_report(rows, [], NOW)
+    assert "1-1" in body
+
+
+def test_yesterday_handles_naive_settled_at():
+    # naive ISO settled_at must not raise TypeError and must appear in YESTERDAY
+    naive_ts = (NOW - timedelta(hours=2)).replace(tzinfo=None).isoformat()
+    fresh = _bet(status="won", pnl=30.0, q="NaiveRow", settled_at=naive_ts)
+    no_ts = _bet(status="lost", pnl=-20.0, q="NoTimestamp", settled_at=None)
+    _, body, _ = daily_report([fresh, no_ts], [], NOW)
+    yday_section = body.split("YESTERDAY")[1].split("OPEN")[0]
+    assert "NaiveRow" in yday_section
+    assert "NoTimestamp" not in yday_section
+
+
 def test_explore_gathering_then_leading():
     _, body, _ = daily_report([], [], NOW, min_settled=30)
     assert "gathering data" in body

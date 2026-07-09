@@ -2,7 +2,7 @@
 explore ledgers. Read-only: it computes strings, never touches a ledger."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from polymath.signals.analyze import build_report_by_strategy
 
@@ -14,9 +14,12 @@ def _pm_url(row: dict) -> str | None:
 
 def _parse(ts: str | None):
     try:
-        return datetime.fromisoformat(ts) if ts else None
+        dt = datetime.fromisoformat(ts) if ts else None
     except (TypeError, ValueError):
         return None
+    if dt is not None and dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
 
 
 def daily_report(real_rows: list[dict], explore_rows: list[dict], now: datetime,
@@ -46,8 +49,8 @@ def daily_report(real_rows: list[dict], explore_rows: list[dict], now: datetime,
 
     net = sum(float(r.get("realized_pnl") or 0) for r in settled)
     staked = sum(float(r.get("stake") or 0) for r in settled)
-    wins = sum(1 for r in settled if (r.get("realized_pnl") or 0) > 0)
-    losses = len(settled) - wins
+    wins = sum(1 for r in settled if r.get("status") == "won")
+    losses = sum(1 for r in settled if r.get("status") == "lost")
     roi = (net / staked * 100) if staked else 0.0
     lines.append(f"REAL P&L: {net:+.0f} on ${staked:.0f} ({roi:+.1f}%) | {wins}-{losses}")
 
@@ -72,8 +75,8 @@ def daily_report(real_rows: list[dict], explore_rows: list[dict], now: datetime,
     by = build_report_by_strategy(explore_rows, min_settled=min_settled)
     rankable = {k: v for k, v in by.items() if v.get("rankable")}
     if rankable:
-        name, rep = max(rankable.items(), key=lambda kv: kv[1]["roi"])
-        lines.append(f"EXPLORE: leading '{name}' ROI {rep['roi'] * 100:+.1f}% "
+        name, rep = max(rankable.items(), key=lambda kv: kv[1].get("roi", 0.0))
+        lines.append(f"EXPLORE: leading '{name}' ROI {rep.get('roi', 0.0) * 100:+.1f}% "
                      f"({rep['distinct_settled']} settled)")
     else:
         lines.append(f"EXPLORE: gathering data (no strategy >={min_settled} settled yet)")
