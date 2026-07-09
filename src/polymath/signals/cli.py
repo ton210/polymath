@@ -117,6 +117,8 @@ def settle(profile: str = typer.Option("default"), ledger: str = typer.Option(No
             new = score_bet(r, winner)
             if new.get("status") != "open":
                 settled += 1
+                if not new.get("settled_at"):
+                    new["settled_at"] = _now().isoformat()
             updated.append(new)
         else:
             updated.append(r)
