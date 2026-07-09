@@ -13,8 +13,15 @@ runner = CliRunner()
 NOW = datetime(2026, 6, 16, 12, 0, tzinfo=timezone.utc)
 
 
+_QUESTIONS = {
+    "c1": "Will Team A win the match?",    # sports
+    "c2": "Will the election nominee win?", # politics
+}
+
+
 def _m(cid, gid, yes_price):
-    return Market(cid, f"Will {cid} happen?", cid,
+    question = _QUESTIONS.get(cid, f"Will {cid} win the match?")
+    return Market(cid, question, cid,
                   [Token(f"{cid}y", "Yes"), Token(f"{cid}n", "No")],
                   neg_risk=False, neg_risk_market_id=None, accepting_orders=True,
                   end_date=NOW + timedelta(hours=10), liquidity=5000, volume=5000,

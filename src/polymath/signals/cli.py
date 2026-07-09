@@ -16,10 +16,10 @@ from polymath.ledger import Ledger
 from polymath.signals.analyze import build_report
 from polymath.signals.confident import is_confident, suggest_stake
 from polymath.signals.directional import build_bet
-from polymath.signals.nearterm import select_near_term
+from polymath.signals.categories import classify_category
+from polymath.signals.nearterm import select_diverse
 from polymath.signals.research import ClaudeCliResearcher
 from polymath.signals.resolution import winner_from_raw
-from polymath.signals.select import diversify
 from polymath.signals.settle import score_bet
 
 app = typer.Typer(add_completion=False, help="News-signal directional pilot")
@@ -63,9 +63,10 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
                 end_date_min=now.strftime(iso), end_date_max=horizon.strftime(iso))
 
     markets = asyncio.run(_markets())
-    candidates = select_near_term(
+    candidates = select_diverse(
         markets, now, window_hours=cfg.bet_window_hours,
         min_liquidity=cfg.bet_min_liquidity, max_candidates=cfg.max_candidates,
+        categories=cfg.target_categories, classify=classify_category,
         max_per_event=cfg.max_per_event)
     candidates = [m for m in candidates if m.condition_id not in already_bet]
 
@@ -82,10 +83,9 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
         if row:
             rows.append(row)
 
-    chosen = diversify(rows, cfg.bets_per_day)
-    for row in chosen:
+    for row in rows:
         led.append(row)
-    console.print(f"[green]logged {len(chosen)} bets (from {len(candidates)} "
+    console.print(f"[green]logged {len(rows)} bets (from {len(candidates)} "
                   f"candidates) to {led.path}[/green]")
 
 
@@ -155,6 +155,28 @@ def analyze(profile: str = typer.Option("default"), ledger: str = typer.Option(N
                   "treat as hypothesis generation.[/dim]")
 
 
+def _split_confident(rows, real_categories, shadow_categories, classify):
+    real, shadow = [], []
+    for r in rows:
+        cat = classify(r.get("question", ""), r.get("slug", "") or "")
+        if cat in real_categories:
+            real.append(r)
+        elif cat in shadow_categories:
+            shadow.append(r)
+    return real, shadow
+
+
+def _format_shadow(rows):
+    lines = []
+    for r in rows:
+        p = r.get("entry_price") or 0.0
+        ev = (r["edge"] / p) if p else 0.0
+        lines.append(f"PAPER - not a real bet\n{r.get('question', '?')}\n"
+                     f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
+                     f"EV {ev:+.0%} | paper ${r.get('suggested_stake', 0):.0f}")
+    return f"{len(rows)} paper bet(s) logged for learning", "\n\n".join(lines)
+
+
 def _format_alert(rows: list[dict]) -> tuple[str, str]:
     lines = []
     total = 0.0
@@ -180,6 +202,9 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
            min_edge: float = typer.Option(0.08), min_confidence: float = typer.Option(0.6),
            min_liquidity: float = typer.Option(3000.0), since_hours: int = typer.Option(20),
            bankroll: float = typer.Option(726.0), real_ledger: str = typer.Option(None),
+           shadow_ledger: str = typer.Option(None),
+           real_categories: str = typer.Option("sports"),
+           shadow_categories: str = typer.Option("politics,economics,geopolitics"),
            state: str = typer.Option(None), always: bool = typer.Option(True),
            dry_run: bool = typer.Option(False)):
     """Push a phone alert (ntfy) for genuine outcome bets that clear the strict bar.
@@ -217,26 +242,39 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
         r["suggested_stake"] = suggest_stake(r.get("entry_price") or 0.0,
                                              r.get("edge") or 0.0, bankroll=bankroll)
 
+    real_cats = [c.strip() for c in real_categories.split(",") if c.strip()]
+    shadow_cats = [c.strip() for c in shadow_categories.split(",") if c.strip()]
+    real, shadow = _split_confident(fresh, real_cats, shadow_cats, classify_category)
+
     if not dry_run:
-        if fresh:
-            title, body = _format_alert(fresh)
+        if real:
+            title, body = _format_alert(real)
             httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
                        headers={"Title": title, "Tags": "game_die", "Priority": "high"},
                        timeout=15.0)
             if real_ledger:
-                real = Ledger(real_ledger)
-                for r in fresh:
-                    real.append({**r, "stake": r["suggested_stake"], "status": "open",
-                                 "realized_pnl": None})
-            if state:
-                seen |= {r["condition_id"] for r in fresh if r.get("condition_id")}
-                with open(state, "w") as fh:
-                    fh.write(json.dumps(sorted(seen)))
-        elif always:
-            httpx.post(
-                f"https://ntfy.sh/{topic}",
-                data=b"No bets cleared the strict bar today - sitting out. "
-                     b"The job ran; nothing worth your money.",
-                headers={"Title": "No confident bets today", "Tags": "coffee",
-                         "Priority": "low"}, timeout=15.0)
-    console.print(f"[green]notified {len(fresh)} confident bet(s) to {topic}[/green]")
+                rl = Ledger(real_ledger)
+                for r in real:
+                    rl.append({**r, "stake": r["suggested_stake"], "status": "open",
+                               "realized_pnl": None})
+        if shadow:
+            title, body = _format_shadow(shadow)
+            httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
+                       headers={"Title": title, "Tags": "clipboard", "Priority": "low"},
+                       timeout=15.0)
+            if shadow_ledger:
+                sl = Ledger(shadow_ledger)
+                for r in shadow:
+                    sl.append({**r, "stake": r["suggested_stake"], "status": "open",
+                               "realized_pnl": None})
+        if not real and not shadow and always:
+            httpx.post(f"https://ntfy.sh/{topic}",
+                       data=b"No bets cleared the strict bar today - sitting out.",
+                       headers={"Title": "No confident bets today", "Tags": "coffee",
+                                "Priority": "low"}, timeout=15.0)
+        if state and (real or shadow):
+            seen |= {r["condition_id"] for r in (real + shadow) if r.get("condition_id")}
+            with open(state, "w") as fh:
+                fh.write(json.dumps(sorted(seen)))
+    console.print(f"[green]notified {len(real)} real + {len(shadow)} paper bet(s) "
+                  f"to {topic}[/green]")

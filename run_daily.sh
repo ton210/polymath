@@ -6,6 +6,7 @@ export PATH="/Users/tomernahumi/.local/bin:$PATH"   # for the `claude` CLI
 BIN="/Users/tomernahumi/.polymath/venv/bin/polymath"
 LEDGER="/Users/tomernahumi/.polymath/pilot.jsonl"
 REAL_LEDGER="/Users/tomernahumi/.polymath/real_bets.jsonl"
+SHADOW_LEDGER="/Users/tomernahumi/.polymath/shadow_bets.jsonl"
 LOG="/Users/tomernahumi/.polymath/pilot.log"
 STATE="/Users/tomernahumi/.polymath/notified.json"
 BANKROLL=726
@@ -15,6 +16,8 @@ BANKROLL=726
   "$BIN" settle --ledger "$LEDGER"
   echo "--- settle real ---"
   "$BIN" settle --ledger "$REAL_LEDGER"
+  echo "--- settle shadow ---"
+  "$BIN" settle --ledger "$SHADOW_LEDGER"
   echo "--- bet ---"
   "$BIN" bet --ledger "$LEDGER"
   echo "--- notify ---"
@@ -22,6 +25,6 @@ BANKROLL=726
   # topic, each sized off BANKROLL. Reuses the bets `bet` just logged (no extra
   # research); de-dups via STATE; records alerted bets to REAL_LEDGER for P&L.
   "$BIN" notify --topic betit --ledger "$LEDGER" --state "$STATE" \
-     --bankroll "$BANKROLL" --real-ledger "$REAL_LEDGER"
+     --bankroll "$BANKROLL" --real-ledger "$REAL_LEDGER" --shadow-ledger "$SHADOW_LEDGER"
   echo ""
 } >> "$LOG" 2>&1
