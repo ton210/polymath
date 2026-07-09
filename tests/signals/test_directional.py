@@ -99,3 +99,11 @@ def test_row_includes_slug_and_liquidity():
     row = build_bet(m, _est(0.70), min_edge=0.10, stake=100.0,
                     profile="default", timestamp=TS)
     assert "slug" in row and "liquidity" in row
+
+
+def test_row_carries_event_slug_for_url():
+    m = _m(yes_price=0.50)
+    m.event_slug = "mornar-bar-vs-x"
+    row = build_bet(m, _est(0.70), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS)
+    assert row["event_slug"] == "mornar-bar-vs-x"

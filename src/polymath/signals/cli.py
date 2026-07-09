@@ -166,14 +166,24 @@ def _split_confident(rows, real_categories, shadow_categories, classify):
     return real, shadow
 
 
+def _pm_url(row: dict) -> str | None:
+    """Polymarket event page URL for the bet, or None if we lack the event slug."""
+    slug = row.get("event_slug")
+    return f"https://polymarket.com/event/{slug}" if slug else None
+
+
 def _format_shadow(rows):
     lines = []
     for r in rows:
         p = r.get("entry_price") or 0.0
         ev = (r["edge"] / p) if p else 0.0
-        lines.append(f"PAPER - not a real bet\n{r.get('question', '?')}\n"
-                     f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
-                     f"EV {ev:+.0%} | paper ${r.get('suggested_stake', 0):.0f}")
+        url = _pm_url(r)
+        line = (f"PAPER - not a real bet\n{r.get('question', '?')}\n"
+                f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
+                f"EV {ev:+.0%} | paper ${r.get('suggested_stake', 0):.0f}")
+        if url:
+            line += f"\n  {url}"
+        lines.append(line)
     return f"{len(rows)} paper bet(s) logged for learning", "\n\n".join(lines)
 
 
@@ -185,11 +195,14 @@ def _format_alert(rows: list[dict]) -> tuple[str, str]:
         ev = (r["edge"] / p) if p else 0.0
         stake = r.get("suggested_stake") or 0.0
         total += stake
-        lines.append(
-            f"{r.get('question', '?')}\n"
-            f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
-            f"EV {ev:+.0%} | conf {r.get('confidence')}\n"
-            f"  \U0001f4b5 bet ${stake:.0f}")
+        url = _pm_url(r)
+        line = (f"{r.get('question', '?')}\n"
+                f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
+                f"EV {ev:+.0%} | conf {r.get('confidence')}\n"
+                f"  \U0001f4b5 bet ${stake:.0f}")
+        if url:
+            line += f"\n  {url}"
+        lines.append(line)
     n = len(rows)
     # ntfy Title header must be ASCII; the die emoji comes from the Tags header.
     title = f"{n} confident bet{'s' if n != 1 else ''} today (${total:.0f} total)"
