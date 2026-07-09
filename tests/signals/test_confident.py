@@ -1,4 +1,4 @@
-from polymath.signals.confident import is_confident, is_prop_or_weather
+from polymath.signals.confident import is_confident, is_prop_or_weather, suggest_stake
 
 
 def _row(q="Will FK Mornar Bar win on 2026-07-09?", edge=0.10, conf=0.6,
@@ -55,3 +55,18 @@ def test_rejects_thin_liquidity():
 def test_thresholds_are_tunable():
     assert is_confident(_row(edge=0.06), min_edge=0.05) is True
     assert is_confident(_row(liq=1500.0), min_liquidity=1000.0) is True
+
+
+def test_stake_scales_with_edge_and_is_capped():
+    # quarter-Kelly on a small edge: edge 0.08 at p=0.40 -> f*=0.133, /4 -> ~$24 -> $25
+    assert suggest_stake(0.40, 0.08, bankroll=726) == 25.0
+    # a bigger edge sizes up but is capped at 7% of bankroll (~$50)
+    assert suggest_stake(0.50, 0.30, bankroll=726) == 50.0
+    # never exceeds the cap
+    assert suggest_stake(0.40, 0.25, bankroll=726) <= round(0.07 * 726 / 5) * 5
+
+
+def test_stake_zero_for_no_edge_or_bad_price():
+    assert suggest_stake(0.40, 0.0, bankroll=726) == 0.0
+    assert suggest_stake(0.0, 0.1, bankroll=726) == 0.0
+    assert suggest_stake(1.0, 0.1, bankroll=726) == 0.0

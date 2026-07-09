@@ -37,6 +37,25 @@ def is_prop_or_weather(question: str) -> bool:
     return bool(_WEATHER.search(q) or _PROP_WORDS.search(q) or _SCORELINE.search(q))
 
 
+def suggest_stake(entry_price: float, edge: float, *, bankroll: float,
+                  kelly_fraction: float = 0.25, max_pct: float = 0.07,
+                  min_stake: float = 5.0) -> float:
+    """Fractional-Kelly stake for a $1-payoff share bought at ``entry_price``.
+
+    Full Kelly for such a share is ``edge / (1 - price)``. We take a fraction of
+    that (default quarter-Kelly — the pilot's edge is small-sample, so size well
+    under full Kelly), cap it at ``max_pct`` of bankroll so no single bet is a big
+    swing, floor it at ``min_stake``, and round to the nearest $5 for a clean number.
+    """
+    p = entry_price
+    if not (0.0 < p < 1.0) or edge <= 0:
+        return 0.0
+    f_star = edge / (1.0 - p)
+    frac = min(kelly_fraction * f_star, max_pct)
+    stake = max(min_stake, frac * bankroll)
+    return round(stake / 5.0) * 5.0
+
+
 def is_confident(row: dict, *, min_edge: float = 0.08, min_confidence: float = 0.6,
                  min_liquidity: float = 3000.0) -> bool:
     """True only for a genuine outcome bet that clears every strict gate."""

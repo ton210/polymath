@@ -14,7 +14,7 @@ from polymath.clients.gamma import GammaClient
 from polymath.config import Config, default_config, load_config
 from polymath.ledger import Ledger
 from polymath.signals.analyze import build_report
-from polymath.signals.confident import is_confident
+from polymath.signals.confident import is_confident, suggest_stake
 from polymath.signals.directional import build_bet
 from polymath.signals.nearterm import select_near_term
 from polymath.signals.research import ClaudeCliResearcher
@@ -157,16 +157,20 @@ def analyze(profile: str = typer.Option("default"), ledger: str = typer.Option(N
 
 def _format_alert(rows: list[dict]) -> tuple[str, str]:
     lines = []
+    total = 0.0
     for r in rows:
         p = r.get("entry_price") or 0.0
         ev = (r["edge"] / p) if p else 0.0
+        stake = r.get("suggested_stake") or 0.0
+        total += stake
         lines.append(
             f"{r.get('question', '?')}\n"
             f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
-            f"EV {ev:+.0%} | conf {r.get('confidence')}")
+            f"EV {ev:+.0%} | conf {r.get('confidence')}\n"
+            f"  \U0001f4b5 bet ${stake:.0f}")
     n = len(rows)
     # ntfy Title header must be ASCII; the die emoji comes from the Tags header.
-    title = f"{n} confident bet{'s' if n != 1 else ''} today"
+    title = f"{n} confident bet{'s' if n != 1 else ''} today (${total:.0f} total)"
     return title, "\n\n".join(lines)
 
 
@@ -175,12 +179,15 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
            profile: str = typer.Option("default"), config: str = typer.Option(None),
            min_edge: float = typer.Option(0.08), min_confidence: float = typer.Option(0.6),
            min_liquidity: float = typer.Option(3000.0), since_hours: int = typer.Option(20),
+           bankroll: float = typer.Option(726.0), real_ledger: str = typer.Option(None),
            state: str = typer.Option(None), dry_run: bool = typer.Option(False)):
     """Push a phone alert (ntfy) for genuine outcome bets that clear the strict bar.
 
     Reuses today's freshly-logged pilot bets (no extra research): keeps only rows
-    from the last ``since_hours`` that pass ``is_confident``, de-duped against a
-    JSON ``state`` file so a multi-day market is alerted once.
+    from the last ``since_hours`` that pass ``is_confident``, sizes each with a
+    fractional-Kelly stake off ``bankroll``, de-dups against a JSON ``state`` file
+    so a multi-day market alerts once, and (if ``real_ledger`` is given) records the
+    alerted bets there at the suggested stake so their real-world P&L can be settled.
     """
     cfg = _cfg(config, profile)
     led = Ledger(ledger or cfg.ledger_path)
@@ -202,11 +209,20 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
         seen = set(json.loads(open(state).read()))
     fresh = [r for r in fresh if r.get("condition_id") not in seen]
 
+    for r in fresh:
+        r["suggested_stake"] = suggest_stake(r.get("entry_price") or 0.0,
+                                             r.get("edge") or 0.0, bankroll=bankroll)
+
     if fresh and not dry_run:
         title, body = _format_alert(fresh)
         httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
                    headers={"Title": title, "Tags": "game_die", "Priority": "high"},
                    timeout=15.0)
+        if real_ledger:
+            real = Ledger(real_ledger)
+            for r in fresh:
+                real.append({**r, "stake": r["suggested_stake"], "status": "open",
+                             "realized_pnl": None})
         if state:
             seen |= {r["condition_id"] for r in fresh if r.get("condition_id")}
             with open(state, "w") as fh:
