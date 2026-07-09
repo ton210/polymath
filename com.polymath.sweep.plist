@@ -10,7 +10,7 @@
     <string>/Users/tomernahumi/.polymath/run_sweep.sh</string>
   </array>
   <key>StartInterval</key>
-  <integer>3600</integer>
+  <integer>28800</integer>
   <key>StandardOutPath</key>
   <string>/Users/tomernahumi/.polymath/sweep.out.log</string>
   <key>StandardErrorPath</key>
