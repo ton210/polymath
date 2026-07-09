@@ -104,13 +104,14 @@ def watch(
 
 
 @app.command()
-def report(
+def scorecard(
     profile: str = typer.Option("default", help="resolve ledger path like scan/watch"),
     ledger: str = typer.Option(None),
     module: str = typer.Option(None, help="filter by module"),
     min_entered: int = typer.Option(10),
     config: str = typer.Option(None),
 ):
+    """Print the arb experiment scorecard (renamed from 'report' to avoid clash with signals report)."""
     cfg = _load(config)
     led = Ledger(ledger or cfg.effective(profile).ledger_path)
     rows = led.read_all()

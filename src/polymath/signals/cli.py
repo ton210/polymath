@@ -22,6 +22,7 @@ from polymath.signals.nearterm import select_diverse
 from polymath.signals.research import ClaudeCliResearcher
 from polymath.signals.resolution import winner_from_raw
 from polymath.signals.settle import score_bet
+from polymath.signals.report import daily_report
 
 app = typer.Typer(add_completion=False, help="News-signal directional pilot")
 console = Console()
@@ -228,6 +229,26 @@ def explore(window_hours: int = typer.Option(720), max_candidates: int = typer.O
             names.add(name)
     console.print(f"[green]explore: logged {logged} rows across {len(names)} "
                   f"strategies (from {len(candidates)} candidates) to {led.path}[/green]")
+
+
+@app.command()
+def report(topic: str = typer.Option("betit"),
+           real_ledger: str = typer.Option("real_bets.jsonl"),
+           explore_ledger: str = typer.Option("explore_bets.jsonl"),
+           min_settled: int = typer.Option(None),
+           profile: str = typer.Option("default"), config: str = typer.Option(None),
+           dry_run: bool = typer.Option(False)):
+    """Push the once-daily digest (read-only) built from the real + explore ledgers."""
+    cfg = _cfg(config, profile)
+    real = [r for r in Ledger(real_ledger).read_all() if r.get("module") == "news_directional"]
+    expl = [r for r in Ledger(explore_ledger).read_all() if r.get("module") == "news_directional"]
+    ms = min_settled if min_settled is not None else cfg.explore_min_settled_to_rank
+    title, body, priority = daily_report(real, expl, _now(), min_settled=ms)
+    if not dry_run:
+        httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
+                   headers={"Title": title, "Tags": "bar_chart", "Priority": priority},
+                   timeout=15.0)
+    console.print(f"[green]report: {title} ({priority})[/green]")
 
 
 def _split_confident(rows, real_categories, shadow_categories, classify):
