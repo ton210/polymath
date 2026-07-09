@@ -12,7 +12,7 @@ python3 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]"
 polymath scan                          # one-shot ranked opportunities
 polymath scan --record                 # also paper-trade into the ledger
 polymath watch --interval 300          # unattended capture loop (the week-long dry run)
-polymath report --min-entered 5        # per-(module, profile) scorecard
+polymath scorecard --min-entered 5     # per-(module, profile) scorecard
 ```
 
 Configure thresholds and profiles in a TOML file passed via `--config`. See
