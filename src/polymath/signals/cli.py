@@ -13,7 +13,7 @@ from rich.table import Table
 from polymath.clients.gamma import GammaClient
 from polymath.config import Config, default_config, load_config
 from polymath.ledger import Ledger
-from polymath.signals.analyze import build_report
+from polymath.signals.analyze import build_report, build_report_by_strategy
 from polymath.signals.explore import strategies_matching
 from polymath.signals.confident import is_confident, suggest_stake
 from polymath.signals.directional import build_bet
@@ -154,6 +154,19 @@ def analyze(profile: str = typer.Option("default"), ledger: str = typer.Option(N
     console.print(cal)
     console.print("[dim]Note: a 7-day, 35-70 bet sample cannot prove edge; "
                   "treat as hypothesis generation.[/dim]")
+
+    by_strat = build_report_by_strategy(rows, min_settled=cfg.explore_min_settled_to_rank)
+    if by_strat:
+        st = Table(title="Per-strategy (explore)")
+        for col in ("strategy", "settled", "distinct", "win %", "P&L", "ROI %",
+                    "$/bet", "rankable"):
+            st.add_column(col)
+        for name, rep in sorted(by_strat.items()):
+            st.add_row(name, str(rep["settled"]), str(rep["distinct_settled"]),
+                       f"{rep['win_rate'] * 100:.0f}", f"{rep['total_pnl']:.0f}",
+                       f"{rep['roi'] * 100:.1f}", f"{rep['profit_per_bet']:.1f}",
+                       "yes" if rep["rankable"] else "no")
+        console.print(st)
 
 
 @app.command()

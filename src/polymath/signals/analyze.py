@@ -71,3 +71,24 @@ def build_report(rows: list[dict]) -> dict:
         "calibration": _calibration(settled),
         "attribution": _attribution(settled),
     }
+
+
+def build_report_by_strategy(rows: list[dict], *, min_settled: int = 30) -> dict:
+    """Per-strategy scorecards (independent), each a build_report plus a distinct-
+    settled count, a rankable flag (>= min_settled distinct settled markets), and
+    profit-per-bet. Rows without a 'strategy' key are ignored."""
+    groups: dict[str, list] = {}
+    for r in rows:
+        s = r.get("strategy")
+        if s:
+            groups.setdefault(s, []).append(r)
+    out = {}
+    for name, grp in groups.items():
+        rep = build_report(grp)
+        settled = [r for r in grp if r.get("status") in ("won", "lost")]
+        distinct = len({r.get("condition_id") for r in settled})
+        rep["distinct_settled"] = distinct
+        rep["rankable"] = distinct >= min_settled
+        rep["profit_per_bet"] = (rep["total_pnl"] / rep["settled"]) if rep["settled"] else 0.0
+        out[name] = rep
+    return out
