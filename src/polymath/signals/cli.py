@@ -20,7 +20,6 @@ from polymath.signals.categories import classify_category
 from polymath.signals.nearterm import select_diverse
 from polymath.signals.research import ClaudeCliResearcher
 from polymath.signals.resolution import winner_from_raw
-from polymath.signals.select import diversify
 from polymath.signals.settle import score_bet
 
 app = typer.Typer(add_completion=False, help="News-signal directional pilot")
@@ -86,8 +85,7 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
 
     for row in rows:
         led.append(row)
-    chosen = rows
-    console.print(f"[green]logged {len(chosen)} bets (from {len(candidates)} "
+    console.print(f"[green]logged {len(rows)} bets (from {len(candidates)} "
                   f"candidates) to {led.path}[/green]")
 
 
