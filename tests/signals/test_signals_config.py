@@ -15,3 +15,5 @@ def test_directional_config_defaults():
     assert c.max_candidates == 80
     assert c.real_categories == ["sports"]
     assert c.target_categories == ["sports", "politics", "economics", "geopolitics"]
+    assert c.explore_max_candidates == 400
+    assert c.explore_min_settled_to_rank == 30
