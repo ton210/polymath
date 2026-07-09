@@ -76,6 +76,6 @@ def test_scan_record_writes_ledger_then_report(monkeypatch, tmp_path):
     r1 = runner.invoke(cli.app, ["scan", "--record", "--ledger", str(ledger)])
     assert r1.exit_code == 0
     assert ledger.exists()
-    r2 = runner.invoke(cli.app, ["report", "--ledger", str(ledger), "--min-entered", "1"])
+    r2 = runner.invoke(cli.app, ["scorecard", "--ledger", str(ledger), "--min-entered", "1"])
     assert r2.exit_code == 0
     assert "pure_arb" in r2.stdout

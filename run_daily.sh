@@ -25,11 +25,13 @@ EXPLORE_LEDGER="/Users/tomernahumi/.polymath/explore_bets.jsonl"
   # Push only genuine outcome bets that clear the strict bar to the 'betit' ntfy
   # topic, each sized off BANKROLL. Reuses the bets `bet` just logged (no extra
   # research); de-dups via STATE; records alerted bets to REAL_LEDGER for P&L.
-  "$BIN" notify --topic betit --ledger "$LEDGER" --state "$STATE" \
+  "$BIN" notify --topic betit --ledger "$LEDGER" --state "$STATE" --no-always \
      --bankroll "$BANKROLL" --real-ledger "$REAL_LEDGER" --shadow-ledger "$SHADOW_LEDGER"
   echo "--- explore (paper, sports) ---"
   "$BIN" explore --window-hours 720 --max-candidates 400 --ledger "$EXPLORE_LEDGER"
   echo "--- settle explore ---"
   "$BIN" settle --ledger "$EXPLORE_LEDGER"
+  echo "--- report ---"
+  "$BIN" report --topic betit --real-ledger "$REAL_LEDGER" --explore-ledger "$EXPLORE_LEDGER"
   echo ""
 } >> "$LOG" 2>&1
