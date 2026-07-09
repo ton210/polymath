@@ -180,7 +180,8 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
            min_edge: float = typer.Option(0.08), min_confidence: float = typer.Option(0.6),
            min_liquidity: float = typer.Option(3000.0), since_hours: int = typer.Option(20),
            bankroll: float = typer.Option(726.0), real_ledger: str = typer.Option(None),
-           state: str = typer.Option(None), dry_run: bool = typer.Option(False)):
+           state: str = typer.Option(None), always: bool = typer.Option(True),
+           dry_run: bool = typer.Option(False)):
     """Push a phone alert (ntfy) for genuine outcome bets that clear the strict bar.
 
     Reuses today's freshly-logged pilot bets (no extra research): keeps only rows
@@ -188,6 +189,9 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
     fractional-Kelly stake off ``bankroll``, de-dups against a JSON ``state`` file
     so a multi-day market alerts once, and (if ``real_ledger`` is given) records the
     alerted bets there at the suggested stake so their real-world P&L can be settled.
+
+    With ``always`` (default), a low-priority "sitting out" ping is sent on days when
+    nothing clears, so a silent phone always means the job ran and found no bet.
     """
     cfg = _cfg(config, profile)
     led = Ledger(ledger or cfg.ledger_path)
@@ -213,18 +217,26 @@ def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
         r["suggested_stake"] = suggest_stake(r.get("entry_price") or 0.0,
                                              r.get("edge") or 0.0, bankroll=bankroll)
 
-    if fresh and not dry_run:
-        title, body = _format_alert(fresh)
-        httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
-                   headers={"Title": title, "Tags": "game_die", "Priority": "high"},
-                   timeout=15.0)
-        if real_ledger:
-            real = Ledger(real_ledger)
-            for r in fresh:
-                real.append({**r, "stake": r["suggested_stake"], "status": "open",
-                             "realized_pnl": None})
-        if state:
-            seen |= {r["condition_id"] for r in fresh if r.get("condition_id")}
-            with open(state, "w") as fh:
-                fh.write(json.dumps(sorted(seen)))
+    if not dry_run:
+        if fresh:
+            title, body = _format_alert(fresh)
+            httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
+                       headers={"Title": title, "Tags": "game_die", "Priority": "high"},
+                       timeout=15.0)
+            if real_ledger:
+                real = Ledger(real_ledger)
+                for r in fresh:
+                    real.append({**r, "stake": r["suggested_stake"], "status": "open",
+                                 "realized_pnl": None})
+            if state:
+                seen |= {r["condition_id"] for r in fresh if r.get("condition_id")}
+                with open(state, "w") as fh:
+                    fh.write(json.dumps(sorted(seen)))
+        elif always:
+            httpx.post(
+                f"https://ntfy.sh/{topic}",
+                data=b"No bets cleared the strict bar today - sitting out. "
+                     b"The job ran; nothing worth your money.",
+                headers={"Title": "No confident bets today", "Tags": "coffee",
+                         "Priority": "low"}, timeout=15.0)
     console.print(f"[green]notified {len(fresh)} confident bet(s) to {topic}[/green]")
