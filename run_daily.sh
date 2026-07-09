@@ -1,18 +1,21 @@
 #!/bin/bash
-# Daily driver for the 7-day directional pilot: score yesterday's resolved bets,
-# then place today's. Logs to pilot.log; uses a dedicated pilot.jsonl ledger.
+# Daily driver for the directional pilot. Runs entirely outside ~/Documents so
+# macOS TCC doesn't block the launchd-spawned process.
 set -u
-REPO="/Users/tomernahumi/Documents/Plugins/polymath"
-export PATH="/Users/tomernahumi/.local/bin:$PATH"   # ensure `claude` is found
-cd "$REPO" || exit 1
-source .venv/bin/activate
-
-LEDGER="pilot.jsonl"
+export PATH="/Users/tomernahumi/.local/bin:$PATH"   # for the `claude` CLI
+BIN="/Users/tomernahumi/.polymath/venv/bin/polymath"
+LEDGER="/Users/tomernahumi/.polymath/pilot.jsonl"
+LOG="/Users/tomernahumi/.polymath/pilot.log"
+STATE="/Users/tomernahumi/.polymath/notified.json"
 {
   echo "===== $(date -u +%Y-%m-%dT%H:%M:%SZ) ====="
   echo "--- settle ---"
-  polymath settle --ledger "$LEDGER"
+  "$BIN" settle --ledger "$LEDGER"
   echo "--- bet ---"
-  polymath bet --ledger "$LEDGER"
+  "$BIN" bet --ledger "$LEDGER"
+  echo "--- notify ---"
+  # Push only genuine outcome bets that clear the strict bar to the 'betit' ntfy
+  # topic. Reuses the bets `bet` just logged (no extra research); de-dups via STATE.
+  "$BIN" notify --topic betit --ledger "$LEDGER" --state "$STATE"
   echo ""
-} >> pilot.log 2>&1
+} >> "$LOG" 2>&1

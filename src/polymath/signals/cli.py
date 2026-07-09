@@ -5,6 +5,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -13,6 +14,7 @@ from polymath.clients.gamma import GammaClient
 from polymath.config import Config, default_config, load_config
 from polymath.ledger import Ledger
 from polymath.signals.analyze import build_report
+from polymath.signals.confident import is_confident
 from polymath.signals.directional import build_bet
 from polymath.signals.nearterm import select_near_term
 from polymath.signals.research import ClaudeCliResearcher
@@ -151,3 +153,62 @@ def analyze(profile: str = typer.Option("default"), ledger: str = typer.Option(N
     console.print(cal)
     console.print("[dim]Note: a 7-day, 35-70 bet sample cannot prove edge; "
                   "treat as hypothesis generation.[/dim]")
+
+
+def _format_alert(rows: list[dict]) -> tuple[str, str]:
+    lines = []
+    for r in rows:
+        p = r.get("entry_price") or 0.0
+        ev = (r["edge"] / p) if p else 0.0
+        lines.append(
+            f"{r.get('question', '?')}\n"
+            f"  {r.get('side')} @ {p:.2f} | edge {r['edge']:+.3f} | "
+            f"EV {ev:+.0%} | conf {r.get('confidence')}")
+    n = len(rows)
+    # ntfy Title header must be ASCII; the die emoji comes from the Tags header.
+    title = f"{n} confident bet{'s' if n != 1 else ''} today"
+    return title, "\n\n".join(lines)
+
+
+@app.command()
+def notify(topic: str = typer.Option("betit"), ledger: str = typer.Option(None),
+           profile: str = typer.Option("default"), config: str = typer.Option(None),
+           min_edge: float = typer.Option(0.08), min_confidence: float = typer.Option(0.6),
+           min_liquidity: float = typer.Option(3000.0), since_hours: int = typer.Option(20),
+           state: str = typer.Option(None), dry_run: bool = typer.Option(False)):
+    """Push a phone alert (ntfy) for genuine outcome bets that clear the strict bar.
+
+    Reuses today's freshly-logged pilot bets (no extra research): keeps only rows
+    from the last ``since_hours`` that pass ``is_confident``, de-duped against a
+    JSON ``state`` file so a multi-day market is alerted once.
+    """
+    cfg = _cfg(config, profile)
+    led = Ledger(ledger or cfg.ledger_path)
+    cutoff = _now() - timedelta(hours=since_hours)
+
+    def _recent(r: dict) -> bool:
+        ts = r.get("timestamp")
+        if not ts:
+            return False
+        return datetime.fromisoformat(ts) >= cutoff
+
+    fresh = [r for r in led.read_all()
+             if r.get("module") == "news_directional" and _recent(r)
+             and is_confident(r, min_edge=min_edge, min_confidence=min_confidence,
+                              min_liquidity=min_liquidity)]
+
+    seen: set[str] = set()
+    if state and os.path.exists(state):
+        seen = set(json.loads(open(state).read()))
+    fresh = [r for r in fresh if r.get("condition_id") not in seen]
+
+    if fresh and not dry_run:
+        title, body = _format_alert(fresh)
+        httpx.post(f"https://ntfy.sh/{topic}", data=body.encode("utf-8"),
+                   headers={"Title": title, "Tags": "game_die", "Priority": "high"},
+                   timeout=15.0)
+        if state:
+            seen |= {r["condition_id"] for r in fresh if r.get("condition_id")}
+            with open(state, "w") as fh:
+                fh.write(json.dumps(sorted(seen)))
+    console.print(f"[green]notified {len(fresh)} confident bet(s) to {topic}[/green]")
