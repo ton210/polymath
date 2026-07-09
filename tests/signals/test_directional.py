@@ -92,3 +92,10 @@ def test_keeps_edge_at_max_boundary():
     row = build_bet(_m(yes_price=0.50), _est(0.75), min_edge=0.05, max_edge=0.25,
                     stake=100.0, profile="default", timestamp=TS)
     assert row is not None and round(row["edge"], 4) == 0.25
+
+
+def test_row_includes_slug_and_liquidity():
+    m = _m(yes_price=0.50)  # _m builds Market(cid, f"Q{cid}", cid, ...) — slug == cid
+    row = build_bet(m, _est(0.70), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS)
+    assert "slug" in row and "liquidity" in row

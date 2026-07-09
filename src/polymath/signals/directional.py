@@ -52,6 +52,7 @@ def build_bet(market: Market, estimate: Estimate, *, min_edge: float, stake: flo
         "entry_price": entry_price,
         "our_prob": our_prob,
         "market_prob": entry_price,
+        "slug": market.slug,
         "liquidity": market.liquidity,          # for the confident-alert filter
         "edge": magnitude,
         "confidence": estimate.confidence,

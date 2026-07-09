@@ -16,7 +16,8 @@ from polymath.ledger import Ledger
 from polymath.signals.analyze import build_report
 from polymath.signals.confident import is_confident, suggest_stake
 from polymath.signals.directional import build_bet
-from polymath.signals.nearterm import select_near_term
+from polymath.signals.categories import classify_category
+from polymath.signals.nearterm import select_diverse
 from polymath.signals.research import ClaudeCliResearcher
 from polymath.signals.resolution import winner_from_raw
 from polymath.signals.select import diversify
@@ -63,9 +64,10 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
                 end_date_min=now.strftime(iso), end_date_max=horizon.strftime(iso))
 
     markets = asyncio.run(_markets())
-    candidates = select_near_term(
+    candidates = select_diverse(
         markets, now, window_hours=cfg.bet_window_hours,
         min_liquidity=cfg.bet_min_liquidity, max_candidates=cfg.max_candidates,
+        categories=cfg.target_categories, classify=classify_category,
         max_per_event=cfg.max_per_event)
     candidates = [m for m in candidates if m.condition_id not in already_bet]
 
@@ -82,9 +84,9 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
         if row:
             rows.append(row)
 
-    chosen = diversify(rows, cfg.bets_per_day)
-    for row in chosen:
+    for row in rows:
         led.append(row)
+    chosen = rows
     console.print(f"[green]logged {len(chosen)} bets (from {len(candidates)} "
                   f"candidates) to {led.path}[/green]")
 
