@@ -40,7 +40,7 @@ def select_near_term(markets: list[Market], now: datetime, *, window_hours: int,
 
 def select_diverse(markets: list[Market], now: datetime, *, window_hours: int,
                    min_liquidity: float, max_candidates: int, categories: list[str],
-                   classify, max_per_event: int = 2) -> list[Market]:
+                   classify, max_per_event: int = 2, order_by: str = "liquidity") -> list[Market]:
     """Round-robin candidate selection across ``categories`` (no per-category cap).
 
     Same eligibility + per-event dedup as ``select_near_term``, then bucket the
@@ -56,7 +56,10 @@ def select_diverse(markets: list[Market], now: datetime, *, window_hours: int,
         and m.end_date is not None and now < m.end_date <= horizon
         and m.liquidity >= min_liquidity
     ]
-    eligible.sort(key=lambda m: m.liquidity, reverse=True)
+    if order_by == "end_date":
+        eligible.sort(key=lambda m: m.end_date)   # soonest-closing first
+    else:
+        eligible.sort(key=lambda m: m.liquidity, reverse=True)
 
     per_event: dict[str, int] = {}
     buckets: dict[str, list] = {c: [] for c in categories}
