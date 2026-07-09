@@ -90,3 +90,5 @@ def test_excludes_out_of_window_and_nontarget():
                          max_candidates=10, categories=["sports"], classify=_classify)
     ids = {m.condition_id for m in got}
     assert "far" not in ids
+    assert "s0" in ids
+    assert len(got) == 2

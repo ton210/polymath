@@ -38,8 +38,9 @@ def select_near_term(markets: list[Market], now: datetime, *, window_hours: int,
     return chosen
 
 
-def select_diverse(markets, now, *, window_hours, min_liquidity, max_candidates,
-                   categories, classify, max_per_event=2):
+def select_diverse(markets: list[Market], now: datetime, *, window_hours: int,
+                   min_liquidity: float, max_candidates: int, categories: list[str],
+                   classify, max_per_event: int = 2) -> list[Market]:
     """Round-robin candidate selection across ``categories`` (no per-category cap).
 
     Same eligibility + per-event dedup as ``select_near_term``, then bucket the
