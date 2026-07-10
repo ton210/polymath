@@ -33,6 +33,29 @@ def test_conviction_needs_grounded_and_high_conf():
     assert "conviction" not in strategies_matching(_row(conf=0.85, grounded=False))
 
 
-def test_weather_prop_matches_nothing():
-    assert strategies_matching(_row(q="Team A vs Team B: Both Teams to Score")) == []
-    assert strategies_matching(_row(q="Will the high temperature be 90F?")) == []
+STRICT = {"control", "conviction", "value", "safe-longshot", "consensus"}
+
+
+def test_prop_excluded_from_strict_but_matches_loose():
+    # a BTTS prop with good numbers: no strict strategy, but loose-props/loose-all
+    m = strategies_matching(_row(q="Team A vs Team B: Both Teams to Score",
+                                 price=0.60, edge=0.10, conf=0.80, sources=4))
+    assert STRICT.isdisjoint(m)
+    assert "loose-props" in m and "loose-all" in m
+    assert "loose-conf" not in m   # loose-conf does NOT allow props
+
+
+def test_low_conf_match_matches_loose_conf_not_strict():
+    m = strategies_matching(_row(price=0.60, edge=0.10, conf=0.45, sources=2))
+    assert "loose-conf" in m and "loose-all" in m
+    assert "control" not in m and "conviction" not in m
+
+
+def test_tiny_edge_matches_only_loose_all():
+    m = strategies_matching(_row(price=0.60, edge=0.03, conf=0.80, sources=4))
+    assert m == ["loose-all"]
+
+
+def test_wide_price_matches_only_loose_all():
+    m = strategies_matching(_row(price=0.93, edge=0.10, conf=0.80, sources=4))
+    assert m == ["loose-all"]
