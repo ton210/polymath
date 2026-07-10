@@ -51,3 +51,30 @@ def test_explore_logs_per_strategy_and_isolates(tmp_path, monkeypatch):
     assert all(r["track"] == "explore" and "hours_to_close" in r for r in rows)
     assert all(r["module"] == "news_directional" for r in rows)
     assert not real.exists()   # isolation: never wrote another ledger
+
+
+class _FakeGammaProp:
+    def __init__(self, *a, **k): pass
+    async def __aenter__(self): return self
+    async def __aexit__(self, *a): return False
+    async def fetch_active_markets(self, **k):
+        return [_mk("p1", "Team A vs Team B: Both Teams to Score", 0.60)]
+
+
+class _FakeResearcherModerate:
+    def research(self, m):
+        return _Est(prob=0.70, conf=0.55, sources=4)   # prop, moderate conf
+
+
+def test_explore_logs_loose_prop_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(climod, "GammaClient", _FakeGammaProp)
+    monkeypatch.setattr(climod, "_make_researcher", lambda cfg: _FakeResearcherModerate())
+    led = tmp_path / "explore_bets.jsonl"
+    res = runner.invoke(app, ["explore", "--window-hours", "720",
+                              "--max-candidates", "5", "--ledger", str(led)])
+    assert res.exit_code == 0, res.output
+    rows = [json.loads(l) for l in led.read_text().splitlines() if l.strip()]
+    strategies = {r["strategy"] for r in rows}
+    assert "loose-props" in strategies or "loose-all" in strategies
+    assert strategies.isdisjoint({"control", "conviction", "value",
+                                  "safe-longshot", "consensus"})  # prop -> no strict

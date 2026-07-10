@@ -211,9 +211,10 @@ def explore(window_hours: int = typer.Option(720), max_candidates: int = typer.O
         except Exception as exc:
             console.print(f"[yellow]skip {m.condition_id}: {exc}[/yellow]")
             continue
-        # Admit the widest band [0.10, 0.90]; each strategy enforces its own band.
-        row = build_bet(m, est, min_edge=cfg.min_edge, max_edge=cfg.max_edge,
-                        min_price=0.10, max_price=0.90, stake=cfg.bet_stake,
+        # Wide band so loose strategies see props/low-edge/wide-price bets; each
+        # strategy re-gates its own band. max_edge (0.25) misread guard retained.
+        row = build_bet(m, est, min_edge=0.03, max_edge=cfg.max_edge,
+                        min_price=0.05, max_price=0.95, stake=cfg.bet_stake,
                         profile=profile, timestamp=_now())
         if not row:
             continue
