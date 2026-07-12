@@ -107,3 +107,59 @@ def test_row_carries_event_slug_for_url():
     row = build_bet(m, _est(0.70), min_edge=0.10, stake=100.0,
                     profile="default", timestamp=TS)
     assert row["event_slug"] == "mornar-bar-vs-x"
+
+
+# --- calibration + executable-cost edge (backward-compatible additions) ---
+
+from polymath.signals.calibrate import fit_calibrator, identity_calibrator
+
+
+def test_identity_calibrator_leaves_behavior_unchanged():
+    row = build_bet(_m(yes_price=0.50), _est(0.70), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS, calibrator=identity_calibrator())
+    assert row["side"] == "Yes" and row["entry_price"] == 0.50
+    assert round(row["edge"], 4) == 0.20 and row["our_prob"] == 0.70
+
+
+def test_calibrator_shrinks_edge_and_can_kill_marginal_bet():
+    # Fit a calibrator on data where 0.70-priced Yes bets only win ~50%.
+    settled = ([{"our_prob": 0.70, "side": "Yes", "status": "won", "stake": 100.0}] * 25
+               + [{"our_prob": 0.70, "side": "Yes", "status": "lost", "stake": 100.0}] * 25)
+    cal = fit_calibrator(settled, min_samples=20, pseudocount=5.0)
+    # Raw edge 0.70-0.55=0.15 clears min_edge=0.10; calibrated ~0.5x -> edge shrinks below.
+    row = build_bet(_m(yes_price=0.55), _est(0.70), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS, calibrator=cal)
+    assert row is None
+
+
+def test_fee_and_slippage_reduce_edge_below_threshold():
+    # Gross edge exactly 0.10 at the min; any cost pushes net edge under it.
+    row = build_bet(_m(yes_price=0.50), _est(0.60), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS, slippage=0.01)
+    assert row is None
+
+
+def test_executable_ask_used_as_entry_when_provided():
+    # Model 0.70, mid 0.50, but the executable Yes ask is 0.53 -> pay 0.53, edge 0.17.
+    row = build_bet(_m(yes_price=0.50), _est(0.70), min_edge=0.10, stake=100.0,
+                    profile="default", timestamp=TS, yes_ask=0.53)
+    assert row["side"] == "Yes"
+    assert row["entry_price"] == 0.53
+    assert round(row["edge"], 4) == 0.17
+    assert row["market_prob"] == 0.53
+
+
+def test_expensive_no_ask_kills_the_bet():
+    # Model 0.40 (Yes) -> buy No at our_prob 0.60. But the No ask is 0.63, so the
+    # net edge is negative: an expensive ask correctly kills a mid-implied "edge".
+    row = build_bet(_m(yes_price=0.55), _est(0.40), min_edge=0.05, stake=100.0,
+                    profile="default", timestamp=TS, no_ask=0.63)
+    assert row is None
+
+
+def test_cheap_no_ask_keeps_the_bet():
+    # Same model call, but the No ask is 0.48 -> net edge 0.60-0.48=0.12 clears it.
+    row = build_bet(_m(yes_price=0.55), _est(0.40), min_edge=0.05, stake=100.0,
+                    profile="default", timestamp=TS, no_ask=0.48)
+    assert row["side"] == "No" and row["entry_price"] == 0.48
+    assert round(row["our_prob"], 4) == 0.60 and round(row["edge"], 4) == 0.12

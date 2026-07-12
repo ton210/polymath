@@ -16,10 +16,11 @@ from polymath.ledger import Ledger
 from polymath.signals.analyze import build_report, build_report_by_strategy
 from polymath.signals.explore import strategies_matching
 from polymath.signals.confident import is_confident, suggest_stake
+from polymath.signals.calibrate import fit_calibrator
 from polymath.signals.directional import build_bet
 from polymath.signals.categories import classify_category
 from polymath.signals.nearterm import select_diverse
-from polymath.signals.research import ClaudeCliResearcher
+from polymath.signals.research import ClaudeCliResearcher, research_all
 from polymath.signals.resolution import winner_from_raw
 from polymath.signals.settle import score_bet
 from polymath.signals.report import daily_report
@@ -49,9 +50,16 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
     led = Ledger(ledger or cfg.ledger_path)
     researcher = _make_researcher(cfg)
 
+    ledger_rows = led.read_all()
+    # Correct the model's probability using this ledger's own settled history, so a
+    # documented miscalibration stops inflating edges/stakes. Identity until enough
+    # settled bets accrue (see fit_calibrator's min_samples).
+    calibrator = fit_calibrator(
+        [r for r in ledger_rows if r.get("module") == "news_directional"])
+
     # Don't re-bet a market we've already bet on an earlier day: a market resolving
     # within the window reappears in the candidate pool until it resolves.
-    already_bet = {r.get("condition_id") for r in led.read_all()
+    already_bet = {r.get("condition_id") for r in ledger_rows
                    if r.get("module") == "news_directional"}
 
     now = _now()
@@ -73,15 +81,16 @@ def bet(profile: str = typer.Option("default"), ledger: str = typer.Option(None)
     candidates = [m for m in candidates if m.condition_id not in already_bet]
 
     rows = []
-    for m in candidates:
-        try:
-            est = researcher.research(m)
-        except Exception as exc:   # research failures skip one market, never abort
+    for m, est, exc in research_all(researcher, candidates,
+                                     max_workers=cfg.research_concurrency):
+        if exc is not None:   # research failures skip one market, never abort
             console.print(f"[yellow]skip {m.condition_id}: {exc}[/yellow]")
             continue
         row = build_bet(m, est, min_edge=edge, max_edge=cfg.max_edge,
                         min_price=cfg.min_price, max_price=cfg.max_price,
-                        stake=cfg.bet_stake, profile=profile, timestamp=_now())
+                        stake=cfg.bet_stake, profile=profile, timestamp=_now(),
+                        calibrator=calibrator, fee_bps=cfg.fee_bps,
+                        slippage=cfg.assumed_slippage)
         if row:
             rows.append(row)
 
@@ -205,10 +214,9 @@ def explore(window_hours: int = typer.Option(720), max_candidates: int = typer.O
 
     logged = 0
     names: set[str] = set()
-    for m in candidates:
-        try:
-            est = researcher.research(m)
-        except Exception as exc:
+    for m, est, exc in research_all(researcher, candidates,
+                                     max_workers=cfg.research_concurrency):
+        if exc is not None:
             console.print(f"[yellow]skip {m.condition_id}: {exc}[/yellow]")
             continue
         # Wide band so loose strategies see props/low-edge/wide-price bets; each
